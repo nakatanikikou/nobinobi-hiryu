@@ -336,6 +336,58 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)pause()});
 $("start").addEventListener("click",go);$("again").addEventListener("click",go);
 $("snd").addEventListener("click",()=>{sound=!sound;$("snd").textContent="音"+(sound?"あり":"なし")});
 reset();hud();requestAnimationFrame(frame);
+/* ---- BGM（ゲームの中で音を作る。曲はオリジナル） ---- */
+const BGM=(()=>{
+const NB=new WeakMap();
+function nzb(c){let b=NB.get(c);if(!b){b=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;NB.set(c,b)}return b}
+function env(g,at,peak,a,d){g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(Math.max(0.0002,peak),at+a);g.gain.exponentialRampToValueAtTime(0.0001,at+a+d)}
+function osc(c,o,at,type,f,peak,a,d,f2,ft){const x=c.createOscillator(),g=c.createGain();x.type=type;x.frequency.setValueAtTime(f,at);if(f2)x.frequency.exponentialRampToValueAtTime(f2,at+(ft||d));
+  env(g,at,peak,a,d);x.connect(g);g.connect(o);x.start(at);x.stop(at+a+d+0.05);return x}
+function nz(c,o,at,type,freq,q,peak,a,d){const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=nzb(c);f.type=type;f.frequency.value=freq;if(q)f.Q.value=q;
+  env(g,at,peak,a,d);s.connect(f);f.connect(g);g.connect(o);s.start(at,Math.random()*0.8);s.stop(at+a+d+0.05)}
+// のびのび飛竜くん：かわいく はずむ曲。体がのびるほど 楽器がふえて 速くなる
+const VOL=0.5;
+const level=()=>Math.min(1,meters()/GOAL);
+const tempo=L=>116+30*L;
+const MN=[261.63,293.66,329.63,392.00,440.00,523.25,587.33,659.25,783.99,880.00];
+const CH=[[261.63,329.63,392.00],[220.00,261.63,329.63],[174.61,220.00,261.63],[196.00,246.94,293.66]];
+const RT=[130.81,110.00,87.31,98.00];
+const MEL=["5.7.8.7.","9.8.7-5.","4.5.7.9.","8-6-3...","5.5.7.8.","9-7-5.4.","4.5.6.7.","6.7.5---",
+           "8.8.9.8.","7.5.7-8.","9.8.7.5.","6-7-8...","9.9.8.7.","8-7-5.4.","5.6.7.8.","9.8.5---"];
+const BS="R...O.R.R...F.O.";
+function marimba(c,o,at,f,v){osc(c,o,at,"sine",f,0.26*v,0.004,0.32);osc(c,o,at,"sine",f*3.9,0.05*v,0.002,0.06)}
+function glock(c,o,at,f,v){osc(c,o,at,"sine",f,0.07*v,0.002,0.45);osc(c,o,at,"sine",f*2.76,0.02*v,0.002,0.15)}
+function pizz(c,o,at,f){const x=c.createOscillator(),fl=c.createBiquadFilter(),g=c.createGain();x.type="triangle";x.frequency.value=f;fl.type="lowpass";fl.frequency.value=900;
+  env(g,at,0.32,0.005,0.2);x.connect(fl);fl.connect(g);g.connect(o);x.start(at);x.stop(at+0.3)}
+function kick(c,o,at,v){osc(c,o,at,"sine",150,0.55*v,0.003,0.18,45,0.12)}
+function clap(c,o,at,v){for(let k=0;k<3;k++)nz(c,o,at+k*0.011,"bandpass",1500,1.2,0.16*v,0.002,k===2?0.09:0.012)}
+function shaker(c,o,at,v){nz(c,o,at,"highpass",6500,0,0.05*v,0.003,0.04)}
+function stab(c,o,at,ch,v){for(const f of ch)osc(c,o,at,"triangle",f*2,0.03*v,0.004,0.1)}
+function playStep(c,o,s,at,L){const i=s%16,bar=Math.floor(s/16),b4=bar%4,lv=L*6;
+  if(i===0||i===8)kick(c,o,at,1);if(lv>=3&&i===14)kick(c,o,at,0.6);
+  if(i===4||i===12)clap(c,o,at,1);
+  const r=RT[b4],bc=BS[i];if(bc==="R")pizz(c,o,at,r);else if(bc==="O")pizz(c,o,at,r*2);else if(bc==="F")pizz(c,o,at,r*1.5);
+  if(i%4===2)stab(c,o,at,CH[b4],1);
+  if(i%2===0){const m=MEL[bar%16][i/2];if(/[0-9]/.test(m)){marimba(c,o,at,MN[+m],1);if(lv>=4)marimba(c,o,at,MN[+m]*2,0.35)}}
+  if(lv>=1)shaker(c,o,at,i%2?1:0.55);
+  if(lv>=2&&i%2===1){const ch=CH[b4];glock(c,o,at,ch[(i>>1)%3]*2,1)}
+  if(lv>=5&&i===15)clap(c,o,at,0.6)}
+
+let out=null,on=false,nextT=0,stp=0,prevPlay=false;
+function tick(){if(!actx)return;const c=actx;
+  if(!out){out=c.createGain();out.gain.value=0;const cp=c.createDynamicsCompressor();cp.threshold.value=-10;cp.ratio.value=6;out.connect(cp);cp.connect(c.destination)}
+  const play=state==="play";if(play&&!prevPlay){stp=0}prevPlay=play;
+  const want=play&&!paused&&sound,now=c.currentTime;
+  if(want!==on){on=want;out.gain.cancelScheduledValues(now);out.gain.setTargetAtTime(want?VOL:0.0001,now,want?0.08:0.06);if(want)nextT=now+0.06}
+  if(!on)return;if(nextT<now)nextT=now+0.02;
+  while(nextT<now+0.25){const L=level(),sp=60/tempo(L)/4;try{playStep(c,out,stp,nextT,L)}catch(e){}stp++;nextT+=sp}}
+setInterval(tick,40);
+// 聴き比べ用：L（0〜1）を時間で上げながら、曲だけを音のファイルにする
+async function render(sec,lfn){const sr=44100,c=new OfflineAudioContext(2,Math.ceil((sec+1.5)*sr),sr),o=c.createGain();o.gain.value=VOL;
+  const cp=c.createDynamicsCompressor();cp.threshold.value=-10;cp.ratio.value=6;o.connect(cp);cp.connect(c.destination);
+  let t=0.1,s=0;while(t<sec){const L=lfn(t/sec),sp=60/tempo(L)/4;playStep(c,o,s,t,L);s++;t+=sp}
+  return c.startRendering()}
+return {render}})();
 })();
 </script>
 </body>
