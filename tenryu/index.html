@@ -72,6 +72,19 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .lvup{position:absolute;right:12px;bottom:12px;font-family:var(--display);font-size:16px;color:var(--ink);background:var(--gold);border:3px solid var(--ink);border-radius:12px;padding:4px 12px;white-space:nowrap;pointer-events:none}
 .toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-family:var(--display);font-size:22px;
   color:var(--ink);background:var(--gold);border:3px solid var(--ink);border-radius:999px;padding:4px 18px;white-space:nowrap;pointer-events:none}
+.sc{position:relative}
+.sc span{display:inline-block;transform-origin:left center}
+.sc.bump span{animation:scbump .4s ease-out}
+.sc.bump.g span{animation:scbumpg .55s ease-out}
+@keyframes scbump{0%{transform:scale(1)}35%{transform:scale(1.35);color:#e0a400}100%{transform:scale(1)}}
+@keyframes scbumpg{0%{transform:scale(1)}30%{transform:scale(1.6);color:#f6c343;text-shadow:0 0 8px #f6c343}100%{transform:scale(1)}}
+.sc i.plus{position:absolute;left:100%;top:-2px;margin-left:2px;font-style:normal;font-size:15px;color:#2b8a3e;white-space:nowrap;pointer-events:none;animation:plusup .9s ease-out forwards}
+.sc i.plus.g{color:#d99a00;font-size:18px}
+@keyframes plusup{0%{opacity:0;transform:translateY(6px)}20%{opacity:1;transform:translateY(0)}70%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+.fly{position:fixed;z-index:30;pointer-events:none;font-family:var(--display);font-size:20px;color:#fff;
+  text-shadow:-2px 0 #3a1a12,2px 0 #3a1a12,0 -2px #3a1a12,0 2px #3a1a12;transform:translate(-50%,-50%);
+  transition:transform .55s cubic-bezier(.45,-0.4,.75,1),opacity .55s ease-in}
+.fly.g{font-size:28px;color:#ffd36b}
 </style>
 </head>
 <body>
@@ -165,6 +178,14 @@ function ladder(){const nx=lvOf(best)+1;let h="";for(let i=1;i<TIER.length;i++)h
   $("ladder").innerHTML=h;const b=$("tbest");if(best>0){b.hidden=false;b.textContent="じこベスト "+best+"点"+(nx<TIER.length?"（つぎは "+RANK[nx]+"）":"")}}
 function hud(){$("score").textContent=score;const hs=$("hearts").children;for(let i=0;i<MAXH;i++)hs[i].className=i<hearts?"":"off";goal()}
 function pb(){$("pz").disabled=state!=="play"}
+function fx(x,y,p,g){const sc=$("score");
+  const bump=()=>{const s=sc.parentElement;s.classList.remove("bump","g");void s.offsetWidth;s.classList.add("bump");if(g)s.classList.add("g");
+    const b=document.createElement("i");b.className="plus"+(g?" g":"");b.textContent="+"+p;s.appendChild(b);setTimeout(()=>b.remove(),950)};
+  if(reduce){bump();return}
+  const r=cv.getBoundingClientRect(),px=r.left+x*scale,py=r.top+y*scale,t=sc.getBoundingClientRect();
+  const e=document.createElement("div");e.className="fly"+(g?" g":"");e.textContent="+"+p;e.style.left=px+"px";e.style.top=py+"px";document.body.appendChild(e);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{e.style.transform="translate(calc(-50% + "+(t.left+t.width/2-px)+"px),calc(-50% + "+(t.top+t.height/2-py)+"px)) scale(.55)";e.style.opacity="0.3"}));
+  setTimeout(()=>{e.remove();bump()},560)}
 function pop(x,y,txt,col,size){pops.push({x:Math.max(40,Math.min(W-40,x)),y,txt,col,size:size||18,l:1})}
 function spray(x,y,n,col,sp){for(let i=0;i<(reduce?n/2:n);i++){const a=rnd(0,Math.PI*2),s=rnd(40,sp||160);parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-40,l:rnd(0.4,0.8),L:0.8,c:col,r:rnd(1.5,3.5)})}}
 
@@ -210,7 +231,7 @@ function step(dt){t+=dt;
           const k=Math.max(0,Math.min(1,((dx-ax)*(bx-ax)+(hy-ay)*(by-ay))/((bx-ax)**2+(by-ay)**2)));
           if(Math.hypot(dx-(ax+k*(bx-ax)),hy-(ay+k*(by-ay)))<11+9)hit()}}
       for(let i=fish.length-1;i>=0;i--){const f=fish[i],sy=w2s(f.y);if(Math.hypot(f.x-dx,sy-hy)<24){fish.splice(i,1);ayu++;
-        const p=f.g?50:10;if(f.g)goldN++;fishPts+=p;chime();spray(f.x,sy,f.g?18:8,f.g?"#ffd36b":"#e8f6ff",120);pop(f.x,sy-20,"+"+p,f.g?"#ffd36b":"#ffffff",f.g?24:18)}}
+        const p=f.g?50:10;if(f.g)goldN++;fishPts+=p;chime();spray(f.x,sy,f.g?18:8,f.g?"#ffd36b":"#e8f6ff",120);pop(f.x,sy-20,"+"+p,f.g?"#ffd36b":"#ffffff",f.g?30:22);fx(f.x,sy-20,p,f.g)}}
       for(let i=items.length-1;i>=0;i--){const it=items[i],sy=w2s(it.y);if(Math.hypot(it.x-dx,sy-hy)<26){items.splice(i,1);if(hearts<MAXH)hearts++;
         beep(392,0.22,0.1);setTimeout(()=>beep(523,0.22,0.1),130);setTimeout(()=>beep(784,0.4,0.1),260);pop(it.x,sy-20,"ハート +1","#ff8a8a",18);spray(it.x,sy,12,"#ff9a9a",120)}}
       score=Math.floor(S/PX)+fishPts;hud()}
